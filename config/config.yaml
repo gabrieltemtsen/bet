@@ -1,0 +1,36 @@
+api:
+  url: "http://187.77.73.213:3000/odds-drop"
+
+betting:
+  stake: 10          # default stake per bet (in account currency)
+  dry_run: true      # ALWAYS start with dry_run: true — set to false when ready
+
+# Filter thresholds (override per sport if needed)
+filters:
+  soccer:
+    max_nvp: 3.0
+    min_ev: 3.0       # percent
+    markets:
+      - sect: Moneyline
+        outcome: Away
+        exclude_womens: true
+        exclude_cup: true
+      - sect: TeamTotal
+        outcomes: [HomeUnder, AwayUnder]
+        exclude_womens: true
+      - sect: Total
+        outcomes: [Over, Under]
+        exclude_womens: true
+
+  basketball:
+    max_nvp: 3.0
+    min_ev: 7.0       # percent (strictly greater than)
+    markets:
+      - sect: Total
+        outcomes: [Under]
+        periods: [0, 1, 3]   # Game, 1st Qtr, 3rd Qtr
+        exclude_cup: true
+
+pinup:
+  url: "https://pinup.africa/"
+  # email and password loaded from env vars (PINUP_EMAIL, PINUP_PASSWORD)
