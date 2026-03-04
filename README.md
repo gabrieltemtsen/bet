@@ -1,19 +1,21 @@
 # bet — Value Betting Automation Bot
 
-Polls a private odds-drop API, applies sport-specific value filters, and auto-places qualifying bets on [PinUp Africa](https://pinup.africa/) via Selenium.
+Polls a private odds-drop API, applies sport-specific value filters, and auto-places qualifying bets on [PinUp Africa](https://pinup.africa/) via **Playwright** browser automation.
 
 ---
 
 ## How It Works
 
 ```
-/odds-drop API  →  filters.py  →  bettor.py (Selenium)  →  PinUp Africa
+/odds-drop API  →  filters.py  →  bettor.py (Playwright)  →  PinUp Africa
 ```
 
-1. **`api_client.py`** — polls `ODDS_DROP_URL` on a configurable interval
-2. **`filters.py`** — applies NVP + EV thresholds and market/league rules per sport
-3. **`bettor.py`** — logs into PinUp Africa via Selenium, navigates to each bet, and places the stake
-4. **`main.py`** — orchestrates the poll loop; respects `DRY_RUN` flag
+| Module | Role |
+|---|---|
+| `api_client.py` | Polls `ODDS_DROP_URL` on a configurable interval and returns raw bet candidates |
+| `filters.py` | Applies NVP + EV thresholds and market/league rules per sport |
+| `bettor.py` | Logs into PinUp Africa via Playwright, navigates to each match, places the stake |
+| `main.py` | Orchestrates the poll loop; respects `DRY_RUN` flag |
 
 ---
 
@@ -21,35 +23,46 @@ Polls a private odds-drop API, applies sport-specific value filters, and auto-pl
 
 ### 1. Prerequisites
 
-- Python 3.10+
-- Google Chrome + matching [ChromeDriver](https://chromedriver.chromium.org/downloads)
-- Access to the private odds-drop API (on the same network as `187.77.73.213`)
+- Python **3.10+**
+- Access to the private odds-drop API (must be on the same network as `187.77.73.213`)
+- No ChromeDriver needed — Playwright manages its own browser binaries
 
-### 2. Install dependencies
+### 2. Set up a virtual environment
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate      # Windows: .venv\Scripts\activate
+```
+
+### 3. Install dependencies
 
 ```bash
 pip install -r requirements.txt
+playwright install chromium
 ```
 
-### 3. Configure
+> `playwright install chromium` only needs to be run once. It downloads a Playwright-managed Chromium binary (~150 MB).
 
-Copy `.env.example` to `.env` and fill in your details:
+### 4. Configure environment
 
 ```bash
 cp .env.example .env
 ```
 
-| Variable | Description |
-|---|---|
-| `PINUP_EMAIL` | Your PinUp Africa login email |
-| `PINUP_PASSWORD` | Your PinUp Africa password |
-| `ODDS_DROP_URL` | API endpoint (default: `http://187.77.73.213:3000/odds-drop`) |
-| `STAKE` | Amount per bet in your account currency |
-| `DRY_RUN` | `true` = log only, no real bets placed |
-| `HEADLESS` | `true` = run Chrome in headless mode |
-| `CHROMEDRIVER_PATH` | Path to your `chromedriver` binary |
+Edit `.env` with your details:
 
-### 4. Review filter config
+| Variable | Required | Description |
+|---|---|---|
+| `PINUP_EMAIL` | ✅ | Your PinUp Africa login email or phone |
+| `PINUP_PASSWORD` | ✅ | Your PinUp Africa password |
+| `ODDS_DROP_URL` | ✅ | API endpoint (default: `http://187.77.73.213:3000/odds-drop`) |
+| `STAKE` | ✅ | Amount per bet in your account currency |
+| `DRY_RUN` | — | `true` = log only, no real bets placed (default: `true`) |
+| `HEADLESS` | — | `true` = invisible browser, `false` = visible (default: `false`) |
+
+> `CHROMEDRIVER_PATH` is no longer used — remove it from `.env` if present.
+
+### 5. Review filter config
 
 Edit `config/config.yaml` to adjust thresholds and allowed markets:
 
@@ -63,13 +76,48 @@ filters:
     min_ev: 7.0     # stricter EV for basketball
 ```
 
-### 5. Run (dry run first!)
+### 6. First run — DRY RUN (required)
 
 ```bash
 python -m src.main
 ```
 
-Always start with `DRY_RUN=true` in `.env` (the default). Check the logs — bets that *would* be placed are printed. Once you're happy, set `DRY_RUN=false`.
+> `DRY_RUN=true` is the default. The bot will print every bet it *would* place without spending any money. Check the output looks right before going live.
+
+---
+
+## First-Time Login & CAPTCHA
+
+PinUp Africa uses bot-detection. On the **very first run**, you may encounter a slider CAPTCHA:
+
+### What to do
+
+1. Set `HEADLESS=false` in `.env` (already the default)
+2. Run the bot:
+   ```bash
+   python -m src.main
+   ```
+3. A Chrome window will open. If a **"Slide right to secure your access"** slider appears, solve it manually
+4. The bot will detect the successful login, **save your session to `pinup_session.json`**, and continue
+5. All future runs load the saved session — **no CAPTCHA will appear again** unless the session expires
+
+### If you see "Access is temporarily restricted"
+
+Your IP has been temporarily rate-limited due to too many login attempts. Wait **10–30 minutes**, then try again with `HEADLESS=false`.
+
+---
+
+## Going Live
+
+Once you've verified the dry-run output and solved any first-login CAPTCHA:
+
+1. Set `DRY_RUN=false` in `.env`
+2. Run:
+   ```bash
+   python -m src.main
+   ```
+
+> ⚠️ **Real money will be spent.** Only do this after thoroughly testing in dry-run mode.
 
 ---
 
@@ -78,21 +126,21 @@ Always start with `DRY_RUN=true` in `.env` (the default). Check the logs — bet
 ### Soccer
 | Rule | Value |
 |---|---|
-| MAX NVP | 3.0 |
+| Max NVP | 3.0 |
 | Min EV | ≥ 3% |
-| Markets | Moneyline Away, Team Unders, Match Overs, Match Unders |
+| Markets | Moneyline Away, Team Unders, Match Overs/Unders |
 | Excluded | Women's leagues, Cup competitions |
 
 ### Basketball
 | Rule | Value |
 |---|---|
-| MAX NVP | 3.0 |
+| Max NVP | 3.0 |
 | Min EV | > 7% |
 | Market | Total — Unders only |
 | Periods | Full Match, 1st Quarter, 3rd Quarter |
 | Excluded | Cup leagues |
 
-> **Tennis**: filters defined but not yet active. Coming soon.
+> **Tennis**: filters defined, not yet active.
 
 ---
 
@@ -105,8 +153,10 @@ bet/
 ├── src/
 │   ├── api_client.py      # polls /odds-drop, returns raw bet list
 │   ├── filters.py         # applies sport-specific filter logic
-│   ├── bettor.py          # Selenium navigator — places bets on PinUp
+│   ├── bettor.py          # Playwright navigator — places bets on PinUp
 │   └── main.py            # poll loop + orchestrator
+├── screenshots/           # auto-saved debug screenshots
+├── pinup_session.json     # saved login cookies (auto-created, do not commit)
 ├── .env.example           # copy to .env and fill in your creds
 ├── requirements.txt
 └── README.md
@@ -114,19 +164,32 @@ bet/
 
 ---
 
+## Troubleshooting
+
+| Symptom | Likely Cause | Fix |
+|---|---|---|
+| `BettorError: PinUp Africa did not load in time` | Slow network / redirect delay | Retry; check your internet connection |
+| `⚠️ PinUp Africa bot-detection triggered` | Too many login attempts | Wait 10–30 min, run with `HEADLESS=false`, solve slider once |
+| Login loops / wrong credentials | Wrong email format | PinUp accepts email *or* phone number in the login field |
+| Bot keeps re-logging in every run | `pinup_session.json` missing or expired | Delete it and do a fresh `HEADLESS=false` login to recreate it |
+| `playwright install chromium` not found | Package not installed | Run `pip install playwright` first |
+
+---
+
 ## Important Notes
 
-- **The API is private** — it only works from within the same local network as `187.77.73.213`. The bot must run on a machine with that access.
+- **The API is private** — the bot must run on a machine with network access to `187.77.73.213`.
 - **Always test with `DRY_RUN=true` first.** Real money is involved.
-- **ChromeDriver version must match your installed Chrome version.** Download from [chromedriver.chromium.org](https://chromedriver.chromium.org/downloads).
+- **Do not commit `pinup_session.json` or `.env`** — they contain sensitive credentials. Both are already in `.gitignore`.
 - This bot does not generate bets — it only filters and places bets pre-computed by the upstream API.
 
 ---
 
 ## Roadmap
 
+- [x] Selenium → Playwright migration (reliable login, session persistence)
 - [x] Soccer value filter
 - [x] Basketball value filter
-- [ ] Tennis filter (coming soon)
+- [ ] Tennis filter
 - [ ] Telegram notifications on placed bets
 - [ ] Multi-bookie support
