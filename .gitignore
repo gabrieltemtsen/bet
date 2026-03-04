@@ -6,3 +6,5 @@ screenshots/
 *.log
 .venv/
 venv/
+pinup_session.json
+.wdm/
