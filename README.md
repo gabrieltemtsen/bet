@@ -205,3 +205,7 @@ Triggering x-build-in-public watcher after token update.
 ## X Bot Trigger 3
 
 Triggering x-build-in-public watcher (state persisted).
+
+## X Bot Trigger 4
+
+Triggering x-build-in-public watcher after X key rotation.
