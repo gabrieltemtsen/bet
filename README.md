@@ -193,3 +193,7 @@ bet/
 - [ ] Tennis filter
 - [ ] Telegram notifications on placed bets
 - [ ] Multi-bookie support
+
+## Bot Test
+
+This change exists to trigger the x-build-in-public GitHub watcher (test).
